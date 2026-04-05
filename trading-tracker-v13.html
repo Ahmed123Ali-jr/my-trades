@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>سجل التداول</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@300;400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<!-- Firebase SDKs -->
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+<style>
+html,body{margin:0;padding:0;background:#07090f;font-family:'Tajawal',sans-serif;color:#cbd5e1;height:100%;overflow:hidden;}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+:root{
+  --bg:#07090f;--surface:#0a0d14;--card:#0f1520;--card2:#131d2e;
+  --line:#1a2535;--line2:#22304a;--cyan:#22d3ee;
+  --green:#10b981;--green-b:rgba(16,185,129,0.12);--green-br:rgba(16,185,129,0.28);
+  --red:#ef4444;--red-b:rgba(239,68,68,0.12);--red-br:rgba(239,68,68,0.28);
+  --gold:#f59e0b;--gold-b:rgba(245,158,11,0.12);--gold-br:rgba(245,158,11,0.3);
+  --text:#cbd5e1;--text2:#8899aa;--text3:#3d5068;
+}
+
+/* ══ HEADER ══ */
+.hdr{height:56px;background:#0a0d14;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 14px;flex-shrink:0;gap:10px;}
+.hdr-brand{display:flex;align-items:center;gap:8px;flex-shrink:0;}
+.hdr-name{font-size:15px;font-weight:800;color:#e2e8f0;}
+.hdr-name em{font-style:normal;color:var(--cyan);}
+.hdr-nav{display:flex;flex-direction:column;align-items:center;gap:1px;flex:1;}
+.hdr-nav-row{display:flex;align-items:center;gap:4px;}
+.hdr-arr{background:none;border:none;color:var(--text3);font-size:14px;cursor:pointer;padding:2px 5px;transition:color .15s;line-height:1;}
+.hdr-arr:hover{color:var(--cyan);}
+.hdr-day{font-size:13px;font-weight:700;color:var(--text);min-width:76px;text-align:center;font-family:'IBM Plex Mono',monospace;}
+.hdr-sub{font-size:10px;color:var(--text3);text-align:center;font-family:'IBM Plex Mono',monospace;}
+.hdr-month{font-size:11px;color:var(--text2);min-width:76px;text-align:center;font-family:'IBM Plex Mono',monospace;}
+.hdr-status{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--text3);font-family:'IBM Plex Mono',monospace;flex-shrink:0;}
+.pulse{width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 6px var(--green);animation:blink 2.5s infinite;}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* ══ LAYOUT ══ */
+.layout{display:flex;height:calc(100vh - 56px);}
+
+/* ══ SIDEBAR ══ */
+.sidebar{width:72px;background:#07090f;border-left:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding:12px 0;gap:10px;flex-shrink:0;}
+.s-btn{position:relative;width:54px;height:54px;background:var(--card);border:1px solid var(--line);border-radius:14px;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:border-color .18s,background .18s;flex-shrink:0;}
+.s-btn:hover{border-color:var(--line2);background:var(--card2);}
+.s-btn.active{border-color:var(--cyan);background:var(--card2);box-shadow:0 0 0 1px rgba(34,211,238,0.12);}
+.s-btn .s-ico{font-size:26px;line-height:1;pointer-events:none;}
+.s-bdg{position:absolute;top:-5px;left:-5px;background:var(--red);color:#fff;border-radius:99px;font-size:9px;font-weight:700;min-width:16px;height:16px;display:none;align-items:center;justify-content:center;padding:0 4px;font-family:'IBM Plex Mono',monospace;border:2px solid var(--bg);}
+.s-bdg.on{display:flex;}
+
+/* ══ MAIN ══ */
+.main{flex:1;overflow-y:auto;overflow-x:hidden;padding:18px 14px 60px;background:var(--bg);}
+.main::-webkit-scrollbar{width:3px;}
+.main::-webkit-scrollbar-thumb{background:var(--line);border-radius:99px;}
+
+.pg{display:none;}.pg.on{display:block;}
+.pg-title{font-size:11px;font-weight:600;color:var(--text3);letter-spacing:1.2px;text-transform:uppercase;margin-bottom:14px;display:flex;align-items:center;gap:10px;}
+.pg-title::after{content:'';flex:1;height:1px;background:var(--line);}
+
+/* ══ TYPE BUTTONS ══ */
+.type-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px;}
+.t-btn{
+  background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:10px 10px;cursor:pointer;font-family:'Tajawal',sans-serif;
+  display:flex;align-items:center;gap:10px;transition:all .2s;
+}
+.t-btn:hover{border-color:var(--line2);}
+.t-btn.cs{border-color:var(--green);background:var(--green-b);}
+.t-btn.ps{border-color:var(--red);background:var(--red-b);}
+.t-btn-icon{
+  width:34px;height:34px;border-radius:9px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:14px;flex-shrink:0;font-weight:900;
+  font-family:'IBM Plex Mono',monospace;
+}
+.t-btn.cs .t-btn-icon{background:rgba(16,185,129,0.18);color:var(--green);}
+.t-btn.ps .t-btn-icon{background:rgba(239,68,68,0.18);color:var(--red);}
+.t-btn:not(.cs):not(.ps) .t-btn-icon.call-ico{background:rgba(16,185,129,0.08);color:var(--green);}
+.t-btn:not(.cs):not(.ps) .t-btn-icon.put-ico{background:rgba(239,68,68,0.08);color:var(--red);}
+.t-btn-info{text-align:right;flex:1;}
+.t-btn-info .t-nm{display:block;font-size:14px;font-weight:800;font-family:'IBM Plex Mono',monospace;letter-spacing:.5px;}
+.t-btn-info .t-sb{display:block;font-size:10px;color:var(--text3);margin-top:1px;}
+.t-btn.cs .t-btn-info .t-nm{color:var(--green);}
+.t-btn.ps .t-btn-info .t-nm{color:var(--red);}
+.t-btn:not(.cs):not(.ps) .t-btn-info.call-info .t-nm{color:var(--green);}
+.t-btn:not(.cs):not(.ps) .t-btn-info.put-info .t-nm{color:var(--red);}
+
+/* ══ FORM ══ */
+.f-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;}
+.f-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;align-items:start;}
+.f-row.mb0{margin-bottom:0;}
+.f-g{display:flex;flex-direction:column;gap:5px;}
+.f-lbl{font-size:10px;font-weight:600;color:var(--text3);letter-spacing:.8px;text-transform:uppercase;}
+input[type=time],input[type=number],textarea{background:var(--surface);border:1px solid var(--line);border-radius:9px;color:var(--text);font-family:'Tajawal',sans-serif;font-size:14px;padding:8px 10px;outline:none;width:100%;transition:border-color .15s;}
+input[type=number]{direction:ltr;text-align:right;font-family:'IBM Plex Mono',monospace;}
+input[type=time]{height:38px;font-size:15px;font-family:'IBM Plex Mono',monospace;font-weight:600;}
+input:focus,textarea:focus{border-color:var(--cyan);}
+textarea{resize:none;min-height:60px;font-size:13px;}
+
+/* ══ DRUM — single value display ══ */
+.drum-outer{background:var(--surface);border:1px solid var(--line);border-radius:9px;overflow:hidden;user-select:none;display:flex;flex-direction:column;}
+.drum-arr{width:100%;height:26px;background:transparent;border:none;color:var(--text3);font-size:10px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .12s,color .12s;flex-shrink:0;}
+.drum-arr:hover{background:var(--line);color:var(--cyan);}
+.drum-arr:active{background:var(--line2);}
+.drum-win{position:relative;height:38px;overflow:hidden;border-top:1px solid var(--line);border-bottom:1px solid var(--line);}
+.d-itm{height:38px;display:flex;align-items:center;justify-content:center;font-family:'IBM Plex Mono',monospace;}
+.d-itm.prev,.d-itm.next{display:none;}
+.d-itm.curr{font-size:16px;font-weight:600;color:var(--text);}
+
+/* price = two drums + dot */
+.pp{display:flex;align-items:stretch;}
+.pp .drum-outer{flex:1;}
+.pp .drum-outer.dec{flex:0 0 60px;}
+.pp-dot{font-family:'IBM Plex Mono',monospace;font-size:17px;font-weight:700;color:var(--text2);display:flex;align-items:center;padding:0 2px;}
+
+/* ══ COUNTER ══ */
+.counter{display:flex;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:9px;overflow:hidden;height:38px;}
+.c-b{width:36px;background:transparent;border:none;color:var(--text2);font-size:17px;cursor:pointer;transition:background .12s;display:flex;align-items:center;justify-content:center;height:100%;flex-shrink:0;}
+.c-b:hover{background:var(--line);}
+.c-v{flex:1;text-align:center;font-family:'IBM Plex Mono',monospace;font-size:14px;font-weight:600;color:var(--text);border-right:1px solid var(--line);border-left:1px solid var(--line);}
+.note-btn{display:flex;align-items:center;gap:6px;background:transparent;border:1px dashed var(--line2);border-radius:9px;padding:7px 11px;color:var(--text3);font-family:'Tajawal',sans-serif;font-size:12px;cursor:pointer;width:100%;transition:all .15s;margin-top:4px;}
+.note-btn:hover{border-color:var(--cyan);color:var(--cyan);}
+
+/* ══ BUTTONS ══ */
+.btn-primary{width:100%;padding:11px;border-radius:11px;border:none;font-family:'Tajawal',sans-serif;font-size:14px;font-weight:700;background:linear-gradient(135deg,var(--cyan),#0891b2);color:#07090f;cursor:pointer;transition:all .18s;}
+.btn-primary:hover{opacity:.9;transform:translateY(-1px);}
+.btn-sell{padding:8px 14px;border-radius:8px;background:var(--red-b);border:1px solid var(--red-br);color:var(--red);font-family:'Tajawal',sans-serif;font-size:13px;font-weight:700;cursor:pointer;transition:all .15s;white-space:nowrap;}
+.btn-sell:hover{background:rgba(239,68,68,0.2);}
+.btn-ghost{padding:8px 12px;border-radius:8px;background:transparent;border:1px solid var(--line);color:var(--text3);font-family:'Tajawal',sans-serif;font-size:13px;cursor:pointer;}
+.btn-edit{padding:6px 12px;border-radius:7px;background:var(--gold-b);border:1px solid var(--gold-br);color:var(--gold);font-family:'Tajawal',sans-serif;font-size:12px;font-weight:600;cursor:pointer;transition:all .15s;white-space:nowrap;}
+.btn-edit:hover{background:rgba(245,158,11,0.2);}
+.btn-del{padding:6px 12px;border-radius:7px;background:var(--red-b);border:1px solid var(--red-br);color:var(--red);font-family:'Tajawal',sans-serif;font-size:12px;font-weight:600;cursor:pointer;transition:all .15s;white-space:nowrap;}
+.btn-del:hover{background:rgba(239,68,68,0.2);}
+
+/* ══ OPEN CARD ══ */
+.o-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px;margin-bottom:9px;animation:fadeUp .22s ease;}
+@keyframes fadeUp{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+.o-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;}
+.o-actions-row{display:flex;gap:6px;margin-top:8px;}
+.pill{display:flex;align-items:center;gap:4px;padding:3px 10px;border-radius:6px;font-size:11px;font-weight:700;font-family:'IBM Plex Mono',monospace;letter-spacing:.5px;}
+.pill-c{background:var(--green-b);color:var(--green);border:1px solid var(--green-br);}
+.pill-p{background:var(--red-b);color:var(--red);border:1px solid var(--red-br);}
+.o-time{font-size:10px;color:var(--text3);font-family:'IBM Plex Mono',monospace;}
+.o-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-bottom:9px;}
+.stat{background:#0a0d14;border-radius:8px;padding:7px 9px;border:1px solid var(--line);}
+.stat-l{font-size:9px;color:var(--text3);margin-bottom:2px;letter-spacing:.3px;}
+.stat-v{font-size:12px;font-weight:600;font-family:'IBM Plex Mono',monospace;color:var(--text);}
+.o-note{background:#0a0d14;border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:11px;color:var(--text2);margin-bottom:7px;line-height:1.5;}
+.result-box{border-radius:10px;padding:13px;text-align:center;margin-bottom:9px;animation:pop .3s cubic-bezier(.175,.885,.32,1.275);}
+@keyframes pop{from{transform:scale(.88);opacity:0}to{transform:scale(1);opacity:1}}
+.r-win{background:var(--green-b);border:1px solid var(--green-br);}
+.r-lose{background:var(--red-b);border:1px solid var(--red-br);}
+.r-lbl{font-size:11px;margin-bottom:3px;}
+.r-amt{font-size:24px;font-weight:900;font-family:'IBM Plex Mono',monospace;}
+.r-win .r-lbl,.r-win .r-amt{color:var(--green);}
+.r-lose .r-lbl,.r-lose .r-amt{color:var(--red);}
+.r-bar{height:2px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:8px;}
+.r-fill{height:100%;}
+.r-hint{font-size:9px;color:var(--text3);margin-top:4px;font-family:'IBM Plex Mono',monospace;}
+.exit-panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:9px;animation:fadeUp .18s ease;}
+.exit-panel .f-row{margin-bottom:9px;}
+.ex-actions{display:flex;gap:7px;}
+.o-bottom{display:flex;gap:7px;}
+
+/* ══ HISTORY ══ */
+.day-row{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 14px;margin-bottom:7px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;transition:all .15s;}
+.day-row:hover{border-color:var(--line2);transform:translateX(-2px);}
+.day-date{font-size:13px;font-weight:600;color:var(--text);font-family:'IBM Plex Mono',monospace;}
+.day-sub{font-size:10px;color:var(--text3);margin-top:2px;}
+.day-pnl{font-family:'IBM Plex Mono',monospace;font-size:15px;font-weight:600;}
+.pnl-p{color:var(--green);}.pnl-n{color:var(--red);}
+
+/* ══ DAY DETAIL ══ */
+.back-btn{display:flex;align-items:center;gap:6px;background:none;border:none;color:var(--cyan);font-family:'Tajawal',sans-serif;font-size:13px;cursor:pointer;padding:0;margin-bottom:14px;}
+.day-sum{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;text-align:center;margin-bottom:16px;}
+.ds-date{font-size:11px;color:var(--text3);margin-bottom:7px;font-family:'IBM Plex Mono',monospace;}
+.ds-pnl{font-size:34px;font-weight:900;font-family:'IBM Plex Mono',monospace;}
+.ds-pnl.p{color:var(--green);}.ds-pnl.n{color:var(--red);}
+.ds-sub{font-size:11px;color:var(--text3);margin-top:5px;}
+.d-card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:7px;}
+.d-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px;}
+.d-pnl{font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:600;padding:3px 9px;border-radius:5px;}
+.d-pnl.p{color:var(--green);background:var(--green-b);}.d-pnl.n{color:var(--red);background:var(--red-b);}
+
+/* ══ EDIT MODAL ══ */
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:200;display:flex;align-items:flex-end;justify-content:center;animation:bgIn .2s ease;}
+@keyframes bgIn{from{opacity:0}to{opacity:1}}
+.modal-bg.hidden{display:none!important;}
+.modal{background:#111827;border-radius:20px 20px 0 0;padding:20px 18px 32px;width:100%;max-width:520px;max-height:90vh;overflow-y:auto;animation:slideUp .25s cubic-bezier(.175,.885,.32,1.1);}
+@keyframes slideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
+.modal-handle{width:36px;height:4px;background:var(--line2);border-radius:99px;margin:0 auto 16px;}
+.modal-title{font-size:14px;font-weight:700;color:var(--text);margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;}
+.modal-close{background:none;border:none;color:var(--text3);font-size:18px;cursor:pointer;padding:0;}
+.modal-close:hover{color:var(--text);}
+.modal .f-row{margin-bottom:10px;}
+.modal-type-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;}
+.modal-type-btn{padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-family:'IBM Plex Mono',monospace;font-size:14px;font-weight:700;transition:all .18s;}
+.modal-type-btn.cs{border-color:var(--green);background:var(--green-b);color:var(--green);}
+.modal-type-btn.ps{border-color:var(--red);background:var(--red-b);color:var(--red);}
+.modal-type-btn:not(.cs):not(.ps){color:var(--text3);}
+.modal-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px;}
+.btn-save{padding:11px;border-radius:10px;border:none;font-family:'Tajawal',sans-serif;font-size:14px;font-weight:700;background:linear-gradient(135deg,var(--cyan),#0891b2);color:#07090f;cursor:pointer;}
+.btn-cancel-modal{padding:11px;border-radius:10px;border:1px solid var(--line);background:transparent;font-family:'Tajawal',sans-serif;font-size:14px;color:var(--text3);cursor:pointer;}
+
+/* ══ CONFIRM DELETE ══ */
+.confirm-bg{position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:300;display:flex;align-items:center;justify-content:center;padding:20px;}
+.confirm-bg.hidden{display:none!important;}
+.confirm-box{background:#111827;border:1px solid var(--line2);border-radius:16px;padding:24px;max-width:300px;width:100%;text-align:center;}
+.confirm-box p{font-size:14px;color:var(--text2);margin-bottom:18px;line-height:1.6;}
+.confirm-btns{display:flex;gap:10px;}
+.confirm-btns button{flex:1;padding:10px;border-radius:9px;font-family:'Tajawal',sans-serif;font-size:14px;font-weight:600;cursor:pointer;}
+.btn-confirm-del{background:var(--red-b);border:1px solid var(--red-br);color:var(--red);}
+.btn-confirm-cancel{background:transparent;border:1px solid var(--line);color:var(--text3);}
+
+.empty{text-align:center;padding:48px 0;color:var(--text3);}
+.empty-i{font-size:28px;margin-bottom:9px;opacity:.35;}
+.empty-t{font-size:12px;}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--card2);border:1px solid var(--line2);border-radius:8px;padding:8px 18px;font-size:12px;z-index:9999;white-space:nowrap;animation:fadeUp .2s ease;box-shadow:0 8px 24px rgba(0,0,0,.5);}
+.hidden{display:none!important;}
+@media(max-width:400px){.o-stats{grid-template-columns:repeat(2,1fr);}.f-row{grid-template-columns:1fr;}}
+
+/* ══ LOGIN SCREEN ══ */
+.login-screen{
+  position:fixed;inset:0;background:var(--bg);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  z-index:1000;padding:32px 24px;
+}
+.login-screen.hidden{display:none!important;}
+.login-logo{font-size:52px;margin-bottom:16px;}
+.login-title{font-size:24px;font-weight:900;color:var(--text);margin-bottom:6px;}
+.login-title em{font-style:normal;color:var(--cyan);}
+.login-sub{font-size:13px;color:var(--text3);margin-bottom:36px;text-align:center;}
+.login-box{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px;width:100%;max-width:340px;}
+.login-lbl{font-size:11px;font-weight:600;color:var(--text3);letter-spacing:.8px;text-transform:uppercase;margin-bottom:8px;display:block;}
+.login-inp{
+  width:100%;background:var(--surface);border:1px solid var(--line);
+  border-radius:10px;color:var(--text);font-family:'Tajawal',sans-serif;
+  font-size:16px;padding:12px 14px;outline:none;
+  transition:border-color .15s;margin-bottom:16px;
+}
+.login-inp:focus{border-color:var(--cyan);}
+.login-btn{
+  width:100%;padding:13px;border-radius:11px;border:none;
+  font-family:'Tajawal',sans-serif;font-size:15px;font-weight:700;
+  background:linear-gradient(135deg,var(--cyan),#0891b2);
+  color:#07090f;cursor:pointer;transition:all .18s;
+}
+.login-btn:hover{opacity:.9;}
+.login-btn:disabled{opacity:.4;cursor:not-allowed;}
+.login-syncing{font-size:12px;color:var(--text3);text-align:center;margin-top:12px;}
+</style>
+</head>
+<body>
+
+<!-- ══ LOGIN SCREEN ══ -->
+<div class="login-screen" id="login-screen">
+  <div class="login-logo">📊</div>
+  <div class="login-title">Trade<em>Log</em></div>
+  <div class="login-sub">سجّل صفقاتك وتابع أداءك</div>
+  <div class="login-box">
+    <span class="login-lbl">اسم المستخدم</span>
+    <input class="login-inp" id="login-inp" type="text" placeholder="اكتب اسمك..." maxlength="30" autocomplete="off">
+    <button class="login-btn" id="login-btn" onclick="doLogin()">دخول</button>
+    <div class="login-syncing hidden" id="login-syncing">جاري المزامنة...</div>
+  </div>
+</div>
+
+<!-- ══ HEADER ══ -->
+<header class="hdr">
+  <div class="hdr-brand">
+    <span style="font-size:18px">📊</span>
+    <span class="hdr-name">Trade<em>Log</em></span>
+  </div>
+  <div class="hdr-nav">
+    <div class="hdr-nav-row">
+      <button class="hdr-arr" onclick="navDay(1)">›</button>
+      <div style="text-align:center">
+        <div class="hdr-day" id="hdr-dayname"></div>
+        <div class="hdr-sub" id="hdr-datenum"></div>
+      </div>
+      <button class="hdr-arr" onclick="navDay(-1)">‹</button>
+    </div>
+    <div class="hdr-nav-row">
+      <button class="hdr-arr" onclick="navMonth(1)">›</button>
+      <div class="hdr-month" id="hdr-month"></div>
+      <button class="hdr-arr" onclick="navMonth(-1)">‹</button>
+    </div>
+  </div>
+  <div class="hdr-status">
+    <div class="pulse"></div>
+    <span id="hdr-username">متزامن</span>
+    <button onclick="doLogout()" style="background:none;border:none;color:var(--text3);font-size:10px;cursor:pointer;padding:0 0 0 6px;font-family:'IBM Plex Mono',monospace;">خروج</button>
+  </div>
+</header>
+
+<!-- ══ LAYOUT ══ -->
+<div class="layout">
+
+  <!-- SIDEBAR → RIGHT in RTL -->
+  <aside class="sidebar">
+    <button class="s-btn active" id="sb-new" onclick="showPg('new')"><span class="s-ico">📝</span></button>
+    <button class="s-btn" id="sb-open" onclick="showPg('open')">
+      <span class="s-ico">📈</span><span class="s-bdg" id="s-bdg">0</span>
+    </button>
+    <button class="s-btn" id="sb-hist" onclick="showPg('hist')"><span class="s-ico">📅</span></button>
+  </aside>
+
+  <!-- MAIN -->
+  <div class="main">
+
+    <!-- NEW TRADE -->
+    <div class="pg on" id="pg-new">
+      <div class="pg-title">صفقة جديدة</div>
+      <div class="type-row">
+        <button class="t-btn" id="btn-c" onclick="selT('CALL')">
+          <div class="t-btn-icon call-ico">▲</div>
+          <div class="t-btn-info call-info"><span class="t-nm">CALL</span><span class="t-sb">صعود</span></div>
+        </button>
+        <button class="t-btn" id="btn-p" onclick="selT('PUT')">
+          <div class="t-btn-icon put-ico">▼</div>
+          <div class="t-btn-info put-info"><span class="t-nm">PUT</span><span class="t-sb">هبوط</span></div>
+        </button>
+      </div>
+      <div class="f-card">
+        <div class="f-row">
+          <div class="f-g">
+            <span class="f-lbl">الإستراك</span>
+            <div class="drum-outer" id="d-strike"></div>
+          </div>
+          <div class="f-g">
+            <span class="f-lbl">وقت الدخول</span>
+            <input type="time" id="i-etm">
+          </div>
+        </div>
+        <div class="f-row mb0">
+          <div class="f-g">
+            <span class="f-lbl">سعر الدخول</span>
+            <div class="pp" id="d-entry"></div>
+          </div>
+          <div class="f-g">
+            <span class="f-lbl">العقود</span>
+            <div class="counter" style="margin-top:2px">
+              <button class="c-b" onclick="chg(-1)">−</button>
+              <span class="c-v" id="cv">1</span>
+              <button class="c-b" onclick="chg(1)">+</button>
+            </div>
+          </div>
+        </div>
+        <button class="note-btn" id="en-btn" onclick="togN()">✏️ ملاحظة عند الدخول</button>
+        <div class="hidden" id="en-wrap" style="margin-top:8px">
+          <textarea id="i-enote" placeholder="اكتب ملاحظتك..."></textarea>
+        </div>
+      </div>
+      <button class="btn-primary" onclick="doConfirm()">تأكيد الصفقة</button>
+    </div>
+
+    <!-- OPEN TRADES -->
+    <div class="pg" id="pg-open">
+      <div class="pg-title">الصفقات المفتوحة</div>
+      <div id="open-list"></div>
+    </div>
+
+    <!-- HISTORY -->
+    <div class="pg" id="pg-hist">
+      <div class="pg-title">السجل</div>
+      <div id="hist-list"></div>
+    </div>
+
+    <!-- DAY DETAIL -->
+    <div class="pg" id="pg-day">
+      <button class="back-btn" onclick="showPg('hist')">‹ العودة للسجل</button>
+      <div id="day-cnt"></div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ══ EDIT MODAL ══ -->
+<div class="modal-bg hidden" id="edit-modal-bg" onclick="closeEditOnBg(event)">
+  <div class="modal" id="edit-modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">
+      <span id="edit-modal-title">تعديل الصفقة</span>
+      <button class="modal-close" onclick="closeEdit()">✕</button>
+    </div>
+    <!-- Type -->
+    <div class="modal-type-row">
+      <button class="modal-type-btn" id="edit-btn-c" onclick="editSelType('CALL')">▲ CALL</button>
+      <button class="modal-type-btn" id="edit-btn-p" onclick="editSelType('PUT')">▼ PUT</button>
+    </div>
+    <!-- Fields -->
+    <div class="f-row">
+      <div class="f-g"><span class="f-lbl">الإستراك</span><input type="number" id="e-strike" placeholder="6700"></div>
+      <div class="f-g"><span class="f-lbl">سعر الدخول</span><input type="number" id="e-entry" placeholder="2.50" step="0.01"></div>
+    </div>
+    <div class="f-row">
+      <div class="f-g"><span class="f-lbl">وقت الدخول</span><input type="time" id="e-etm"></div>
+      <div class="f-g"><span class="f-lbl">العقود</span>
+        <div class="counter"><button class="c-b" onclick="editChg(-1)">−</button><span class="c-v" id="e-cv">1</span><button class="c-b" onclick="editChg(1)">+</button></div>
+      </div>
+    </div>
+    <div class="f-g" style="margin-bottom:10px"><span class="f-lbl">ملاحظة الدخول</span><textarea id="e-enote" placeholder="اكتب ملاحظتك..."></textarea></div>
+    <!-- Exit fields (shown for closed trades) -->
+    <div id="edit-exit-section" class="hidden">
+      <div style="height:1px;background:var(--line);margin:12px 0"></div>
+      <div class="f-row">
+        <div class="f-g"><span class="f-lbl">سعر البيع</span><input type="number" id="e-exit" placeholder="3.00" step="0.01"></div>
+        <div class="f-g"><span class="f-lbl">وقت الخروج</span><input type="time" id="e-etm2"></div>
+      </div>
+      <div class="f-g" style="margin-bottom:10px"><span class="f-lbl">ملاحظة الخروج</span><textarea id="e-exnote" placeholder="اكتب ملاحظتك..."></textarea></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-save" onclick="saveEdit()">حفظ التعديلات</button>
+      <button class="btn-cancel-modal" onclick="closeEdit()">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ DELETE CONFIRM ══ -->
+<div class="confirm-bg hidden" id="del-confirm-bg">
+  <div class="confirm-box">
+    <p>هل أنت متأكد من حذف هذه الصفقة؟<br>لا يمكن التراجع عن هذا الإجراء.</p>
+    <div class="confirm-btns">
+      <button class="btn-confirm-del" onclick="confirmDelete()">حذف</button>
+      <button class="btn-confirm-cancel" onclick="closeDeleteConfirm()">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ════════════ DRUM ════════════
+class Drum {
+  constructor(el,vals,startIdx){
+    this.el=el; this.vals=vals; this.idx=startIdx||0;
+    this._ht=this._iv=null; this._build();
+  }
+  _uid(){return 'dr'+(Math.random()*1e9|0);}
+  _build(){
+    this._pid=this._uid();this._cid=this._uid();this._nid=this._uid();
+    this.el.innerHTML=`
+      <button class="drum-arr" data-d="1">▲</button>
+      <div class="drum-win">
+        <div class="d-itm prev" id="${this._pid}"></div>
+        <div class="d-itm curr" id="${this._cid}"></div>
+        <div class="d-itm next" id="${this._nid}"></div>
+      </div>
+      <button class="drum-arr" data-d="-1">▼</button>`;
+    this._render(); this._bind();
+  }
+  _render(){
+    const L=this.vals.length;
+    document.getElementById(this._pid).textContent=this.vals[(this.idx+1)%L];
+    document.getElementById(this._cid).textContent=this.vals[this.idx];
+    document.getElementById(this._nid).textContent=this.vals[(this.idx-1+L)%L];
+  }
+  step(d){this.idx=(this.idx+d+this.vals.length)%this.vals.length;this._render();this.onChange?.(this.value());}
+  value(){return this.vals[this.idx];}
+  setVal(v){const i=this.vals.indexOf(String(v));if(i>=0){this.idx=i;this._render();}}
+  _bind(){
+    this.el.querySelectorAll('.drum-arr').forEach(btn=>{
+      const d=parseInt(btn.dataset.d);
+      btn.addEventListener('click',()=>this.step(d));
+      btn.addEventListener('pointerdown',()=>{this._ht=setTimeout(()=>{this._iv=setInterval(()=>this.step(d),70);},350);});
+      const stop=()=>{clearTimeout(this._ht);clearInterval(this._iv);};
+      btn.addEventListener('pointerup',stop);btn.addEventListener('pointerleave',stop);btn.addEventListener('pointercancel',stop);
+    });
+    const win=this.el.querySelector('.drum-win');let sy=null;
+    win.addEventListener('touchstart',e=>{sy=e.touches[0].clientY;},{passive:true});
+    win.addEventListener('touchmove',e=>{if(sy===null)return;const dy=sy-e.touches[0].clientY;if(Math.abs(dy)>16){this.step(dy>0?-1:1);sy=e.touches[0].clientY;}},{passive:true});
+    win.addEventListener('wheel',e=>{e.preventDefault();this.step(e.deltaY>0?-1:1);},{passive:false});
+  }
+}
+
+// ════════════ VALUES ════════════
+const STRIKES=[];for(let v=6400;v<=7000;v+=5)STRIKES.push(String(v));
+const PINT=[];for(let v=0;v<=99;v++)PINT.push(String(v));
+const PDEC=[];for(let v=0;v<=95;v+=5)PDEC.push('.'+String(v).padStart(2,'0'));
+
+function makePP(container,intIdx,decIdx){
+  container.innerHTML='';
+  const iW=document.createElement('div');iW.className='drum-outer';container.appendChild(iW);
+  const dot=document.createElement('div');dot.className='pp-dot';dot.textContent='.';container.appendChild(dot);
+  const dW=document.createElement('div');dW.className='drum-outer dec';container.appendChild(dW);
+  const dI=new Drum(iW,PINT,intIdx??2);
+  const dD=new Drum(dW,PDEC,decIdx??10);
+  return {dI,dD,value(){return parseFloat(dI.value()+dD.value());},
+    setVal(v){const s=v.toFixed(2).split('.');dI.setVal(s[0]);const dec='.'+s[1];const di=PDEC.indexOf(dec);if(di>=0)dD.idx=di;dD._render();}};
+}
+
+// ════════════ STATE ════════════
+let TT=null,contracts=1;
+let openTrades=[],hist={};
+let drumStrike,drumEntry;
+const xPickers={};
+
+// Edit state
+let editId=null,editWhere=null,editType=null,editContracts=1,editDay=null;
+
+function load(){
+  try{const o=localStorage.getItem('tl_o');if(o)openTrades=JSON.parse(o);}catch(e){}
+  try{const h=localStorage.getItem('tl_h');if(h)hist=JSON.parse(h);}catch(e){}
+}
+
+// ════════════ HEADER DATE ════════════
+let navDate=new Date();
+function renderHeaderDate(){
+  const d=navDate;
+  document.getElementById('hdr-dayname').textContent=d.toLocaleDateString('ar-SA-u-ca-gregory',{weekday:'short'});
+  document.getElementById('hdr-datenum').textContent=d.toLocaleDateString('ar-SA-u-ca-gregory',{month:'short',day:'numeric'});
+  document.getElementById('hdr-month').textContent=d.toLocaleDateString('ar-SA-u-ca-gregory',{month:'long',year:'numeric'});
+}
+function navDay(dir){navDate=new Date(navDate);navDate.setDate(navDate.getDate()+dir);renderHeaderDate();}
+function navMonth(dir){navDate=new Date(navDate);navDate.setMonth(navDate.getMonth()+dir);renderHeaderDate();}
+
+// ════════════ FLUSH TIMER ════════════
+function flushClosed(){
+  const now=Date.now();
+  const toMove=openTrades.filter(t=>t.showResult&&t.closedAt&&now-t.closedAt>=60000);
+  if(!toMove.length)return false;
+  toMove.forEach(t=>{
+    openTrades=openTrades.filter(x=>x.id!==t.id);
+    delete xPickers[t.id];
+    if(!hist[t.date])hist[t.date]=[];
+    hist[t.date].unshift(t);
+  });
+  so();sh();badge();return true;
+}
+setInterval(()=>{if(flushClosed()&&document.getElementById('pg-open').classList.contains('on'))renderOpen();},5000);
+
+// ════════════ INIT ════════════
+function initDrums(){
+  drumStrike=new Drum(document.getElementById('d-strike'),STRIKES,STRIKES.indexOf('6700'));
+  drumEntry=makePP(document.getElementById('d-entry'),2,10);
+}
+
+// ════════════ NAV ════════════
+function showPg(n){
+  document.querySelectorAll('.pg').forEach(p=>p.classList.remove('on'));
+  document.querySelectorAll('.s-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('pg-'+n).classList.add('on');
+  const m={new:'sb-new',open:'sb-open',hist:'sb-hist',day:'sb-hist'};
+  if(m[n])document.getElementById(m[n]).classList.add('active');
+  if(n==='open'){flushClosed();renderOpen();}
+  if(n==='hist')renderHist();
+}
+
+// ════════════ NEW TRADE ════════════
+function selT(t){
+  TT=t;
+  document.getElementById('btn-c').className='t-btn'+(t==='CALL'?' cs':'');
+  document.getElementById('btn-p').className='t-btn'+(t==='PUT'?' ps':'');
+}
+function chg(d){contracts=Math.max(1,contracts+d);document.getElementById('cv').textContent=contracts;}
+function togN(){const w=document.getElementById('en-wrap');const b=document.getElementById('en-btn');const h=w.classList.toggle('hidden');b.textContent=h?'✏️ ملاحظة عند الدخول':'✖ إغلاق الملاحظة';}
+function nowT(){return new Date().toTimeString().slice(0,5);}
+function todayS(){return new Date().toISOString().slice(0,10);}
+
+function doConfirm(){
+  if(!TT)return toast('اختر CALL أو PUT');
+  const strike=parseInt(drumStrike.value());
+  const entry=drumEntry.value();
+  if(!entry)return toast('حدد سعر الدخول');
+  const t={id:Date.now(),type:TT,strike,entry,contracts,
+    entryTime:document.getElementById('i-etm').value||nowT(),
+    entryNote:document.getElementById('i-enote').value.trim(),
+    date:todayS(),exitPrice:null,exitTime:null,exitNote:null,pnl:null,closedAt:null,showResult:false};
+  openTrades.unshift(t);so();badge();resetF();showPg('open');toast('✓ تم تأكيد الصفقة');
+}
+
+function resetF(){
+  TT=null;contracts=1;
+  document.getElementById('cv').textContent='1';
+  document.getElementById('btn-c').className='t-btn';
+  document.getElementById('btn-p').className='t-btn';
+  document.getElementById('i-enote').value='';document.getElementById('i-etm').value='';
+  document.getElementById('en-wrap').classList.add('hidden');
+  document.getElementById('en-btn').textContent='✏️ ملاحظة عند الدخول';
+}
+
+// ════════════ OPEN TRADES ════════════
+function badge(){const b=document.getElementById('s-bdg');b.textContent=openTrades.length;b.classList.toggle('on',openTrades.length>0);}
+
+function renderOpen(){
+  const el=document.getElementById('open-list');
+  if(!openTrades.length){el.innerHTML='<div class="empty"><div class="empty-i">📭</div><div class="empty-t">لا توجد صفقات مفتوحة</div></div>';return;}
+  el.innerHTML=openTrades.map(t=>cardHTML(t)).join('');
+}
+
+function cardHTML(t){
+  const c=t.type==='CALL';const pcl=c?'pill-c':'pill-p';
+  const eNote=t.entryNote?`<div class="o-note">✎ ${esc(t.entryNote)}</div>`:'';
+  let fillStyle='width:100%';
+  if(t.closedAt){const rem=Math.max(0,60000-(Date.now()-t.closedAt));fillStyle=`width:${(rem/60000)*100}%;transition:width 1s linear`;}
+  let resHTML='';
+  if(t.showResult&&t.pnl!==null){
+    const cl=t.pnl>=0?'r-win':'r-lose';const sign=t.pnl>=0?'+':'';
+    resHTML=`<div class="result-box ${cl}"><div class="r-lbl">${t.pnl>=0?'ربح 🟢':'خسارة 🔴'}</div><div class="r-amt">${sign}$${Math.abs(t.pnl).toFixed(2)}</div><div class="r-bar"><div class="r-fill" style="${fillStyle};background:${t.pnl>=0?'var(--green)':'var(--red)'}"></div></div><div class="r-hint">تنتقل للسجل خلال دقيقة...</div></div>`;
+  }
+  let actHTML='';
+  if(!t.showResult){
+    actHTML=`
+      <div class="exit-panel hidden" id="ep-${t.id}">
+        <div class="f-row">
+          <div class="f-g"><span class="f-lbl">سعر البيع</span><div class="pp" id="xp-${t.id}"></div></div>
+          <div class="f-g"><span class="f-lbl">وقت الخروج</span><input type="time" id="xt-${t.id}"></div>
+        </div>
+        <button class="note-btn" id="xnb-${t.id}" onclick="togXN(${t.id})" style="margin-bottom:8px">✏️ ملاحظة عند الخروج</button>
+        <div class="hidden" id="xnw-${t.id}" style="margin-bottom:9px"><textarea id="xn-${t.id}" placeholder="اكتب ملاحظتك..."></textarea></div>
+        <div class="ex-actions">
+          <button class="btn-sell" onclick="doSell(${t.id})">تأكيد البيع</button>
+          <button class="btn-ghost" onclick="togExit(${t.id})">إلغاء</button>
+        </div>
+      </div>
+      <div class="o-actions-row">
+        <button class="btn-sell" id="xbtn-${t.id}" onclick="togExit(${t.id})">بيع</button>
+        <button class="btn-edit" onclick="openEdit(${t.id},'open')">✎ تعديل</button>
+        <button class="btn-del" onclick="askDelete(${t.id},'open')">🗑 حذف</button>
+      </div>`;
+  }
+  return `<div class="o-card" id="oc-${t.id}">
+    <div class="o-top"><div class="pill ${pcl}">${c?'▲':'▼'} ${t.type}</div><span class="o-time">${t.entryTime} · ${fmtDate(t.date)}</span></div>
+    <div class="o-stats">
+      <div class="stat"><div class="stat-l">الإستراك</div><div class="stat-v">${t.strike}</div></div>
+      <div class="stat"><div class="stat-l">الدخول</div><div class="stat-v">$${t.entry.toFixed(2)}</div></div>
+      <div class="stat"><div class="stat-l">العقود</div><div class="stat-v">×${t.contracts}</div></div>
+    </div>
+    ${eNote}${resHTML}${actHTML}
+  </div>`;
+}
+
+function togExit(id){
+  const ep=document.getElementById('ep-'+id);const xb=document.getElementById('xbtn-'+id);
+  if(!ep||!xb)return;const h=ep.classList.toggle('hidden');xb.textContent=h?'بيع':'✕';
+  if(!h&&!xPickers[id]){xPickers[id]=makePP(document.getElementById('xp-'+id),2,10);}
+}
+function togXN(id){const w=document.getElementById('xnw-'+id);const b=document.getElementById('xnb-'+id);const h=w.classList.toggle('hidden');b.textContent=h?'✏️ ملاحظة عند الخروج':'✖ إغلاق الملاحظة';}
+
+function doSell(id){
+  const t=openTrades.find(x=>x.id===id);if(!t)return;
+  const pk=xPickers[id];if(!pk)return toast('افتح نموذج البيع أولاً');
+  const ep=pk.value();const et=document.getElementById('xt-'+id)?.value||nowT();
+  const en=document.getElementById('xn-'+id)?.value?.trim()||'';
+  let pnl=t.type==='CALL'?(ep-t.entry)*t.contracts*100:(t.entry-ep)*t.contracts*100;
+  pnl=Math.round(pnl*100)/100;
+  t.exitPrice=ep;t.exitTime=et;t.exitNote=en;t.pnl=pnl;t.closedAt=Date.now();t.showResult=true;
+  delete xPickers[id];so();renderOpen();
+}
+
+// ════════════ EDIT MODAL ════════════
+function openEdit(id, where, day){
+  let t;
+  if(where==='open'){t=openTrades.find(x=>x.id===id);}
+  else{t=(hist[day]||[]).find(x=>x.id===id);editDay=day;}
+  if(!t)return;
+  editId=id;editWhere=where;editType=t.type;editContracts=t.contracts;
+  document.getElementById('edit-modal-title').textContent=where==='open'?'تعديل صفقة مفتوحة':'تعديل صفقة';
+  // type
+  editSelType(t.type,true);
+  // fields
+  document.getElementById('e-strike').value=t.strike;
+  document.getElementById('e-entry').value=t.entry.toFixed(2);
+  document.getElementById('e-etm').value=t.entryTime||'';
+  document.getElementById('e-cv').textContent=t.contracts;
+  document.getElementById('e-enote').value=t.entryNote||'';
+  // exit section
+  const exSec=document.getElementById('edit-exit-section');
+  if(t.exitPrice!==null){
+    exSec.classList.remove('hidden');
+    document.getElementById('e-exit').value=t.exitPrice.toFixed(2);
+    document.getElementById('e-etm2').value=t.exitTime||'';
+    document.getElementById('e-exnote').value=t.exitNote||'';
+  } else {exSec.classList.add('hidden');}
+  document.getElementById('edit-modal-bg').classList.remove('hidden');
+}
+
+function editSelType(t,silent){
+  editType=t;
+  document.getElementById('edit-btn-c').className='modal-type-btn'+(t==='CALL'?' cs':'');
+  document.getElementById('edit-btn-p').className='modal-type-btn'+(t==='PUT'?' ps':'');
+}
+
+function editChg(d){editContracts=Math.max(1,editContracts+d);document.getElementById('e-cv').textContent=editContracts;}
+
+function saveEdit(){
+  const strike=parseInt(document.getElementById('e-strike').value);
+  const entry=parseFloat(document.getElementById('e-entry').value);
+  if(!strike||!entry)return toast('أدخل الإستراك والسعر');
+  const etm=document.getElementById('e-etm').value||nowT();
+  const enote=document.getElementById('e-enote').value.trim();
+
+  let t;
+  if(editWhere==='open'){t=openTrades.find(x=>x.id===editId);}
+  else{t=(hist[editDay]||[]).find(x=>x.id===editId);}
+  if(!t)return closeEdit();
+
+  t.type=editType;t.strike=strike;t.entry=entry;t.contracts=editContracts;
+  t.entryTime=etm;t.entryNote=enote;
+
+  // exit fields if closed
+  if(t.exitPrice!==null){
+    const exitP=parseFloat(document.getElementById('e-exit').value);
+    const exitT=document.getElementById('e-etm2').value||t.exitTime;
+    const exitN=document.getElementById('e-exnote').value.trim();
+    if(exitP){
+      t.exitPrice=exitP;t.exitTime=exitT;t.exitNote=exitN;
+      let pnl=t.type==='CALL'?(exitP-entry)*t.contracts*100:(entry-exitP)*t.contracts*100;
+      t.pnl=Math.round(pnl*100)/100;
+    }
+  }
+
+  if(editWhere==='open'){so();renderOpen();}
+  else{sh();showDay(editDay);}
+  closeEdit();toast('✓ تم حفظ التعديلات');
+}
+
+function closeEdit(){document.getElementById('edit-modal-bg').classList.add('hidden');editId=null;editWhere=null;editDay=null;}
+function closeEditOnBg(e){if(e.target===document.getElementById('edit-modal-bg'))closeEdit();}
+
+// ════════════ DELETE ════════════
+let deleteId=null,deleteWhere=null,deleteDay=null;
+
+function askDelete(id,where,day){
+  deleteId=id;deleteWhere=where;deleteDay=day;
+  document.getElementById('del-confirm-bg').classList.remove('hidden');
+}
+
+function confirmDelete(){
+  if(deleteWhere==='open'){
+    openTrades=openTrades.filter(x=>x.id!==deleteId);
+    delete xPickers[deleteId];
+    so();badge();renderOpen();
+  } else {
+    if(hist[deleteDay]){
+      hist[deleteDay]=hist[deleteDay].filter(x=>x.id!==deleteId);
+      if(!hist[deleteDay].length)delete hist[deleteDay];
+      sh();
+      if(hist[deleteDay]){showDay(deleteDay);}
+      else{showPg('hist');}
+    }
+  }
+  closeDeleteConfirm();toast('تم الحذف');
+}
+
+function closeDeleteConfirm(){document.getElementById('del-confirm-bg').classList.add('hidden');deleteId=null;deleteWhere=null;deleteDay=null;}
+
+// ════════════ HISTORY ════════════
+function renderHist(){
+  const el=document.getElementById('hist-list');
+  const days=Object.keys(hist).sort((a,b)=>b.localeCompare(a));
+  if(!days.length){el.innerHTML='<div class="empty"><div class="empty-i">📊</div><div class="empty-t">لا يوجد سجل بعد</div></div>';return;}
+  el.innerHTML=days.map(day=>{
+    const trades=hist[day];const total=trades.reduce((s,t)=>s+t.pnl,0);
+    const cl=total>=0?'pnl-p':'pnl-n';const sign=total>=0?'+':'';
+    return `<div class="day-row" onclick="showDay('${day}')">
+      <div><div class="day-date">${fmtDate(day)}</div><div class="day-sub">${trades.length} صفقة</div></div>
+      <div style="display:flex;align-items:center;gap:8px"><span class="day-pnl ${cl}">${sign}$${Math.abs(total).toFixed(2)}</span><span style="color:var(--text3);font-size:15px">‹</span></div>
+    </div>`;
+  }).join('');
+}
+
+function showDay(day){
+  const trades=hist[day]||[];
+  const total=trades.reduce((s,t)=>s+t.pnl,0);
+  const cl=total>=0?'p':'n';const sign=total>=0?'+':'';
+  const cards=trades.map(t=>{
+    const c=t.type==='CALL';const pcl=c?'pill-c':'pill-p';
+    const pCl=t.pnl>=0?'p':'n';const pSg=t.pnl>=0?'+':'';
+    const en=t.entryNote?`<div class="o-note">✎ دخول: ${esc(t.entryNote)}</div>`:'';
+    const ex=t.exitNote?`<div class="o-note">✎ خروج: ${esc(t.exitNote)}</div>`:'';
+    return `<div class="d-card">
+      <div class="d-top"><div class="pill ${pcl}">${c?'▲':'▼'} ${t.type}</div><div class="d-pnl ${pCl}">${pSg}$${Math.abs(t.pnl).toFixed(2)}</div></div>
+      <div class="o-stats">
+        <div class="stat"><div class="stat-l">الإستراك</div><div class="stat-v">${t.strike}</div></div>
+        <div class="stat"><div class="stat-l">الدخول</div><div class="stat-v">$${t.entry.toFixed(2)}</div></div>
+        <div class="stat"><div class="stat-l">الخروج</div><div class="stat-v">$${t.exitPrice.toFixed(2)}</div></div>
+        <div class="stat"><div class="stat-l">وقت الدخول</div><div class="stat-v">${t.entryTime}</div></div>
+        <div class="stat"><div class="stat-l">وقت الخروج</div><div class="stat-v">${t.exitTime}</div></div>
+        <div class="stat"><div class="stat-l">العقود</div><div class="stat-v">×${t.contracts}</div></div>
+      </div>${en}${ex}
+      <div class="o-actions-row" style="margin-top:8px">
+        <button class="btn-edit" onclick="openEdit(${t.id},'hist','${day}')">✎ تعديل</button>
+        <button class="btn-del" onclick="askDelete(${t.id},'hist','${day}')">🗑 حذف</button>
+      </div>
+    </div>`;
+  }).join('');
+  document.getElementById('day-cnt').innerHTML=`
+    <div class="day-sum">
+      <div class="ds-date">${fmtDate(day)}</div>
+      <div class="ds-pnl ${cl}">${sign}$${Math.abs(total).toFixed(2)}</div>
+      <div class="ds-sub">${trades.length} صفقة · ${total>=0?'يوم رابح 🟢':'يوم خاسر 🔴'}</div>
+    </div>
+    <div class="pg-title">الصفقات</div>${cards}`;
+  showPg('day');
+}
+
+// ════════════ UTILS ════════════
+function fmtDate(s){return new Date(s+'T00:00:00').toLocaleDateString('ar-SA-u-ca-gregory',{weekday:'long',year:'numeric',month:'long',day:'numeric'});}
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function toast(msg){document.querySelectorAll('.toast').forEach(e=>e.remove());const el=document.createElement('div');el.className='toast';el.textContent=msg;document.body.appendChild(el);setTimeout(()=>el.remove(),2500);}
+
+// ════════════ FIREBASE ════════════
+const firebaseConfig = {
+  apiKey: "AIzaSyDgWcjr_DbYEFwzN4QRjPonKA90jN1HVZE",
+  authDomain: "my-trades-eea58.firebaseapp.com",
+  projectId: "my-trades-eea58",
+  storageBucket: "my-trades-eea58.firebasestorage.app",
+  messagingSenderId: "105327348758",
+  appId: "1:105327348758:web:2e0ec5328c06fcb6283937"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+let currentUser = null;
+
+// ════════════ LOGIN ════════════
+function doLogin(){
+  const inp = document.getElementById('login-inp');
+  const name = inp.value.trim();
+  if(!name) return toast('اكتب اسمك أولاً');
+  currentUser = name.toLowerCase().replace(/\s+/g,'_');
+  localStorage.setItem('tl_user', currentUser);
+  document.getElementById('login-btn').disabled = true;
+  document.getElementById('login-syncing').classList.remove('hidden');
+  loadFromFirestore();
+}
+
+function doLogout(){
+  currentUser = null;
+  localStorage.removeItem('tl_user');
+  openTrades=[]; hist={};
+  document.getElementById('login-screen').classList.remove('hidden');
+  document.getElementById('login-inp').value='';
+  document.getElementById('login-btn').disabled=false;
+  document.getElementById('login-syncing').classList.add('hidden');
+}
+
+// ════════════ FIRESTORE SYNC ════════════
+async function loadFromFirestore(){
+  try {
+    const doc = await db.collection('users').doc(currentUser).get();
+    if(doc.exists){
+      const data = doc.data();
+      openTrades = data.openTrades || [];
+      hist       = data.hist || {};
+    }
+  } catch(e){ console.error(e); }
+  badge();
+  document.getElementById('login-screen').classList.add('hidden');
+  document.getElementById('hdr-username').textContent = currentUser;
+  initDrums(); renderHeaderDate();
+  document.getElementById('i-etm').value = nowT();
+  renderOpen();
+}
+
+async function syncToFirestore(){
+  if(!currentUser) return;
+  try {
+    await db.collection('users').doc(currentUser).set({
+      openTrades, hist, updatedAt: Date.now()
+    });
+  } catch(e){ console.error(e); }
+}
+
+// Override so() and sh() to also sync
+function so(){ localStorage.setItem('tl_o',JSON.stringify(openTrades)); syncToFirestore(); }
+function sh(){ localStorage.setItem('tl_h',JSON.stringify(hist)); syncToFirestore(); }
+
+// ════════════ BOOT ════════════
+initDrums(); renderHeaderDate();
+document.getElementById('i-etm').value = nowT();
+
+// Check if already logged in
+const savedUser = localStorage.getItem('tl_user');
+if(savedUser){
+  currentUser = savedUser;
+  document.getElementById('login-btn').disabled = true;
+  document.getElementById('login-syncing').classList.remove('hidden');
+  loadFromFirestore();
+} else {
+  // Show login, don't init app yet
+  document.getElementById('login-inp').addEventListener('keydown', e => {
+    if(e.key==='Enter') doLogin();
+  });
+}
+</script>
+</body>
+</html>
